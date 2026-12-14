@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Embroidery Trace Studio</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: #111827; color: #f9fafb; padding: 14px; line-height: 1.5; }
+  .app { max-width: 1120px; margin: 0 auto; background: #1f2937; border: 1px solid #374151; border-radius: 12px; padding: 16px; }
+  h1 { font-size: 1.25rem; margin-bottom: 12px; color: #60a5fa; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; background: #111827; padding: 12px; border-radius: 8px; margin-bottom: 14px; }
+  .box { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size: 0.85rem; color: #d1d5db; font-weight: 600; }
+  .color-row { display: flex; align-items: center; gap: 8px; }
+  button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 8px 12px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  button.secondary { background: #374151; }
+  button.secondary:hover { background: #4b5563; }
+  button.success { background: #059669; }
+  button.success:hover { background: #047857; }
+  input[type="range"] { width: 100%; accent-color: #3b82f6; }
+  input[type="file"] { font-size: 0.85rem; color: #e5e7eb; }
+  .val-badge { background: #374151; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem; min-width: 34px; text-align: center; }
+  .preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .panel { background: #111827; border: 1px solid #374151; border-radius: 8px; padding: 10px; }
+  .panel-title { font-size: 0.9rem; color: #9ca3af; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .canvas-wrap { width: 100%; min-height: 280px; max-height: 460px; overflow: auto; display: flex; align-items: center; justify-content: center; background: #0b0f19; border-radius: 6px; padding: 8px; }
+  canvas, svg { max-width: 100%; height: auto; display: block; }
+  .actions { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .status { font-size: 0.85rem; color: #93c5fd; margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Embroidery Trace Studio</h1>
+
+  <div class="controls">
+    <div class="box">
+      <label for="imgInput">1. ਫੋਟੋ ਚੁਣੋ (Upload Image)</label>
+      <input type="file" id="imgInput" accept="image/*">
+    </div>
+
+    <div class="box">
+      <label>2. ਕਲਰ / ਸ਼ੇਡਿੰਗ (Colors: 0 - 16)</label>
+      <div class="color-row">
+        <button type="button" class="secondary" id="decColor">-</button>
+        <span class="val-badge" id="colorVal">6</span>
+        <button type="button" class="secondary" id="incColor">+</button>
+        <input type="range" id="colorRange" min="0" max="16" value="6">
+      </div>
+    </div>
+
+    <div class="box">
+      <label>3. ਬਾਰੀਕ ਦਾਣੇ (Despeckle / Min Area): <span id="speckleVal">12</span></label>
+      <input type="range" id="speckleRange" min="1" max="120" value="12">
+    </div>
+
+    <div class="box">
+      <label>4. ਕਿਨਾਰੇ ਸਮੂਦ (Edge Smooth): <span id="smoothVal">2</span></label>
+      <input type="range" id="smoothRange" min="0" max="6" value="2">
+    </div>
+  </div>
+
+  <div class="preview-grid">
+    <div class="panel">
+      <div class="panel-title"><span>ਅਸਲੀ ਫੋਟੋ (Original)</span><span id="origDims"></span></div>
+      <div class="canvas-wrap"><canvas id="origCanvas"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span>ਲਾਈਵ ਵੈਕਟਰ ਪ੍ਰੀਵਿਊ (Vector SVG)</span><span id="pathCount">0 shapes</span></div>
+      <div class="canvas-wrap" id="svgWrap"></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" id="retraceBtn">ਮੁੜ ਟਰੇਸ ਕਰੋ (Re-Trace)</button>
+    <button type="button" class="success" id="downloadSvgBtn">SVG ਡਾਊਨਲੋਡ ਕਰੋ</button>
+    <span class="status" id="statusText">ਫੋਟੋ ਅਪਲੋਡ ਕਰੋ ਜਾਂ ਸੈਟਿੰਗ ਬਦਲੋ</span>
+  </div>
+</div>
+
+<script>
+(function() {
+  const MAX_WORK_DIM = 420;
+  let sourceImage = null;
+  let latestSvgMarkup = '';
+
+  const imgInput = document.getElementById('imgInput');
+  const colorRange = document.getElementById('colorRange');
+  const colorVal = document.getElementById('colorVal');
+  const decColor = document.getElementById('decColor');
+  const incColor = document.getElementById('incColor');
+  const speckleRange = document.getElementById('speckleRange');
+  const speckleVal = document.getElementById('speckleVal');
+  const smoothRange = document.getElementById('smoothRange');
+  const smoothVal = document.getElementById('smoothVal');
+  const origCanvas = document.getElementById('origCanvas');
+  const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
+  const svgWrap = document.getElementById('svgWrap');
+  const origDims = document.getElementById('origDims');
+  const pathCount = document.getElementById('pathCount');
+  const statusText = document.getElementById('statusText');
+  const retraceBtn = document.getElementById('retraceBtn');
+  const downloadSvgBtn = document.getElementById('downloadSvgBtn');
+
+  function setColorCount(val) {
+    const clamped = Math.max(0, Math.min(16, Number(val) || 0));
+    colorRange.value = clamped;
+    colorVal.textContent = clamped;
+    scheduleTrace();
+  }
+
+  decColor.addEventListener('click', () => setColorCount(Number(colorRange.value) - 1));
+  incColor.addEventListener('click', () => setColorCount(Number(colorRange.value) + 1));
+  colorRange.addEventListener('input', () => setColorCount(colorRange.value));
+
+  speckleRange.addEventListener('input', () => {
+    speckleVal.textContent = speckleRange.value;
+    scheduleTrace();
+  });
+
+  smoothRange.addEventListener('input', () => {
+    smoothVal.textContent = smoothRange.value;
+    scheduleTrace();
+  });
+
+  retraceBtn.addEventListener('click', () => runTrace());
+
+  imgInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        sourceImage = img;
+        runTrace();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  let traceTimer = null;
+  function scheduleTrace() {
+    if (!sourceImage) return;
+    clearTimeout(traceTimer);
+    traceTimer = setTimeout(runTrace, 120);
+  }
+
+  function quantizeColors(pixels, k) {
+    if (k <= 0) {
+      return { palette: [], labels: new Int16Array(pixels.length / 4).fill(-1) };
+    }
+    const samples = [];
+    const totalPixels = pixels.length / 4;
+    const step = Math.max(1, Math.floor(totalPixels / 3500));
+    for (let i = 0; i < totalPixels; i += step) {
+      const idx = i * 4;
+      if (pixels[idx + 3] > 128) {
+        samples.push([pixels[idx], pixels[idx + 1], pixels[idx + 2]]);
+      }
+    }
+    if (samples.length === 0) {
+      return { palette: [], labels: new Int16Array(totalPixels).fill(-1) };
+    }
+
+    const palette = [];
+    for (let c = 0; c < k; c++) {
+      const s = samples[Math.floor((c * samples.length) / k)] || samples[0];
+      palette.push([s[0], s[1], s[2]]);
+    }
+
+    for (let iter = 0; iter < 6; iter++) {
+      const sums = Array.from({ length: k }, () => [0, 0, 0, 0]);
+      for (let i = 0; i < samples.length; i++) {
+        const [r, g, b] = samples[i];
+        let best = 0;
+        let bestDist = Infinity;
+        for (let c = 0; c < k; c++) {
+          const [pr, pg, pb] = palette[c];
