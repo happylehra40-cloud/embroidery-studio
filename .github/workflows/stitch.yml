@@ -1,15 +1,7 @@
 name: Convert SVG to Embroidery
 
-"on":
+on:
   workflow_dispatch:
-    inputs:
-      stitch_format:
-        description: "Target embroidery format (jef, dst, pes)"
-        required: true
-        default: "jef"
-
-permissions:
-  contents: write
 
 jobs:
   build-stitch:
@@ -30,11 +22,11 @@ jobs:
 
       - name: Run stitch generator
         run: |
-          python make_stitch.py --format "${{ inputs.stitch_format }}"
+          python make_stitch.py --format jef
 
       - name: Upload embroidery file
         uses: actions/upload-artifact@v4
         with:
-          name: embroidery-output-${{ inputs.stitch_format }}
-          path: output/*.${{ inputs.stitch_format }}
+          name: embroidery-output-jef
+          path: output/*.jef
           if-no-files-found: error
