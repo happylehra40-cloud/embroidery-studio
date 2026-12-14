@@ -1,12 +1,15 @@
 name: Convert SVG to Embroidery
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       stitch_format:
         description: "Target embroidery format (jef, dst, pes)"
         required: true
         default: "jef"
+
+permissions:
+  contents: write
 
 jobs:
   build-stitch:
